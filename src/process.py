@@ -1,9 +1,15 @@
+import os
+import sys
+from pathlib import Path
+
 from langchain_core.messages import ToolMessage
 from langchain_mcp_adapters.client import MultiServerMCPClient
-from langchain_openai import ChatOpenAI
+from langchain_gigachat import GigaChat
 from loguru import logger
 
-from src.utils.secrets import OPENROUTER_API_KEY
+import src.utils.secrets  # noqa: F401 — загружает .env
+
+PROJECT_DIR = Path(__file__).resolve().parent.parent
 
 def get_tools_used(response):
     """
@@ -25,37 +31,33 @@ def get_resource_content(resources):
     """
     for blob in resources:
         logger.info(f"URI: {blob.metadata['uri']}, MIME type: {blob.mimetype}")
-        if str(blob.metadata['uri']) in "entry-weather-example://weather-letter":
+        if str(blob.metadata['uri']) == "entry-weather-example://weather-letter":
             content = blob.as_string()
             return content
-        
+    return None
+
 def client_setup():
     client = MultiServerMCPClient(
         {
             "main": {
                 "transport": "stdio", 
-                "command": "python",
-                "args": ["C:\\documents\\проект_УРФУ\\программа урфу\\agent_top_AI\\mcp-server.py"],
-                # агент общается с сервером через stdio, независимо от IS_STDIO в .env
-                "env": {"IS_STDIO": "True"},
-            },
-            # внешний MCP сервер поиска в интернете (DuckDuckGo, API-ключ не нужен)
-            # инструменты: search(query, max_results) и fetch_content(url)
-            "web_search": {
-                "transport": "stdio",
-                "command": "uvx",
-                "args": ["duckduckgo-mcp-server"],
+                "command": sys.executable,
+                "args": [str(PROJECT_DIR / "mcp-server.py")],
+                "cwd": str(PROJECT_DIR),
+                # без IS_STDIO сервер запустится как HTTP, и клиент будет ждать его бесконечно
+                "env": {**os.environ, "IS_STDIO": "True"},
             },
         }
     )
     return client
 
 def model_setup():
-    model = ChatOpenAI(
-        model="nvidia/nemotron-3.5-super-vl:free",
-        base_url="https://openrouter.ai/api/v1",
+    model = GigaChat(
+        credentials=os.getenv("GIGACHAT_CREDENTIALS"),
+        scope=os.getenv("GIGACHAT_SCOPE", "GIGACHAT_API_PERS"),
+        model=os.getenv("GIGACHAT_MODEL", "GigaChat"),
         temperature=0.1,
-        api_key=OPENROUTER_API_KEY,
-        max_tokens=1000,
-        timeout=30)
+        # корневой сертификат НУЦ Минцифры, которым подписан GigaChat, нет в стандартном bundle
+        verify_ssl_certs=False,
+    )
     return model

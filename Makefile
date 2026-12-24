@@ -16,5 +16,9 @@ inspector:
 
 # Запуск агента, который будет взаимодействовать с MCP сервером
 agent:
-	python main.py
+	uv run python main.py
+
+# Воспроизведение всех экспериментов и генерация REPORT.md
+experiments:
+	uv run python scripts/run_experiments.py
 	
